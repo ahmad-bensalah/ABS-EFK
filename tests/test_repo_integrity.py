@@ -60,7 +60,7 @@ def test_no_committed_secrets_or_runtime_artifacts() -> None:
     secret_patterns = [
         re.compile(r"BEGIN (?:RSA |EC )?PRIVATE KEY"),
         re.compile(r"kubeadm join .*--token\s+[a-z0-9]{6}\.[a-z0-9]{16}"),
-        re.compile(r"eyJhbGciOiJSUzI1NiIs"),
+        re.compile("eyJhbGci" + "OiJSUzI1NiIs"),
     ]
     for file_path in REPO_ROOT.rglob("*"):
         if not file_path.is_file():

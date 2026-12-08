@@ -140,8 +140,8 @@ Cluster sizing and pinned software versions live in [`settings.yaml`](settings.y
 |---|---|---|
 | `cluster_name` | `ABS-EFK` | VirtualBox VM folder group |
 | `network.control_ip` | `10.0.0.10` | Control-plane IP; workers increment sequentially (`.11`, `.12`, ...) |
-| `network.pod_cidr` | `172.16.1.0/16` | Pod CIDR wired into both `kubeadm init` and Calico |
-| `network.service_cidr` | `172.17.1.0/18` | Kubernetes Service CIDR |
+| `network.pod_cidr` | `172.16.0.0/16` | Pod CIDR wired into both `kubeadm init` and Calico |
+| `network.service_cidr` | `172.17.0.0/18` | Kubernetes Service CIDR |
 | `nodes.control` / `nodes.workers` | `2c/3G`, `2×1c/3G` | VM CPU, memory (MB), and worker count |
 | `software.kubernetes` | `1.31.0-*` | Pinned kubeadm/kubelet/kubectl and matching CRI-O channel |
 | `software.calico` | `3.28.2` | Calico CNI manifest version |
