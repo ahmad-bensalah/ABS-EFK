@@ -1,0 +1,28 @@
+# Generated cluster credentials and kubeconfigs (never commit)
+configs/*
+!configs/.gitkeep
+
+# Vagrant state & VM images
+.vagrant/
+*.box
+*.vdi
+*.vmdk
+
+# Local environment & secret overrides
+.env
+.env.*
+!.env.example
+efk_deploy/overlays/prod/secrets.env
+
+# Python / tooling caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# OS / editor artifacts
+.DS_Store
+*.swp
+*.swo
+*~

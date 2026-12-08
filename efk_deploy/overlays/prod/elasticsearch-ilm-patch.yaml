@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: elasticsearch-ilm-setup
+  namespace: logging
+spec:
+  template:
+    spec:
+      containers:
+        - name: ilm-setup
+          env:
+            - name: INDEX_REPLICAS
+              value: "1"
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: efk-credentials
+                  key: ELASTIC_PASSWORD
+            - name: KIBANA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: efk-credentials
+                  key: KIBANA_PASSWORD
+            - name: FLUENTBIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: efk-credentials
+                  key: FLUENTBIT_PASSWORD

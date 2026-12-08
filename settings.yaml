@@ -1,0 +1,45 @@
+---
+# VirtualBox folder grouping for cluster VMs
+cluster_name: ABS-EFK
+
+# Optional extra environment variables written to /etc/default/kubelet
+# (e.g. HTTP/HTTPS proxy settings for containerd/cri-o and kubelet).
+# environment: |
+#   HTTP_PROXY=http://my-proxy:8000
+#   HTTPS_PROXY=http://my-proxy:8000
+#   NO_PROXY=127.0.0.1,localhost,controlplane,node01,node02
+
+network:
+  # All IPs/CIDRs must be private and permitted in /etc/vbox/networks.conf.
+  # Worker IPs are assigned sequentially after control_ip (.11, .12, ...).
+  control_ip: 10.0.0.10
+  dns_servers:
+    - 8.8.8.8
+    - 1.1.1.1
+  pod_cidr: 172.16.1.0/16
+  service_cidr: 172.17.1.0/18
+
+nodes:
+  control:
+    cpu: 2
+    memory: 3072
+  workers:
+    count: 2
+    cpu: 1
+    memory: 3072
+
+# Optional additional host->VM synced folders (project root is always /vagrant):
+# shared_folders:
+#   - host_path: ./data
+#     vm_path: /mnt/data
+
+software:
+  box: bento/ubuntu-24.04
+  box_arm64: bento/ubuntu-24.04
+  kubernetes: "1.31.0-*"
+  calico: "3.28.2"
+  local_path_provisioner: "0.0.30"
+  metrics_server: "0.7.2"
+  # Set dashboard to "" or comment out to skip Kubernetes Dashboard installation
+  dashboard: "2.7.0"
+  os: xUbuntu_24.04

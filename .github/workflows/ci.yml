@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install tools (yamllint, kubeconform, kubectl, python deps)
+        run: |
+          pip install --no-cache-dir -r tests/requirements-dev.txt yamllint
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar -xz -C /usr/local/bin kubeconform
+          KUBECTL_VERSION="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
+          curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl
+          chmod +x /usr/local/bin/kubectl
+
+      - name: Lint YAML
+        run: yamllint -c .yamllint.yml .
+
+      - name: Lint shell scripts (shellcheck)
+        run: shellcheck scripts/*.sh
+
+      - name: Check Vagrantfile Ruby syntax
+        run: ruby -c Vagrantfile
+
+      - name: Validate Kubernetes manifests (kubeconform)
+        run: |
+          kubectl kustomize efk_deploy/overlays/dev | kubeconform -strict -summary
+          kubectl kustomize efk_deploy/overlays/prod | kubeconform -strict -summary
+          kubeconform -strict -summary efk_deploy/examples/sample-logger.yaml
+
+      - name: Run repository integrity tests
+        run: pytest -q -rs

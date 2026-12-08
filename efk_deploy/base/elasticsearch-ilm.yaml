@@ -1,0 +1,167 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: elasticsearch-ilm
+  namespace: logging
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elasticsearch-ilm-scripts
+  namespace: logging
+  labels:
+    app: elasticsearch-ilm
+data:
+  setup-ilm.sh: |
+    #!/bin/sh
+    set -eu
+
+    ES_URL="http://elasticsearch.logging.svc.cluster.local:9200"
+    REPLICAS="${INDEX_REPLICAS:-0}"
+
+    curl_es() {
+      if [ -n "${ELASTIC_PASSWORD:-}" ]; then
+        curl -sf -u "elastic:${ELASTIC_PASSWORD}" "$@"
+      else
+        curl -sf "$@"
+      fi
+    }
+
+    echo "Waiting for Elasticsearch at ${ES_URL}..."
+    attempt=0
+    until curl_es "${ES_URL}/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null 2>&1; do
+      attempt=$((attempt + 1))
+      if [ "${attempt}" -ge 60 ]; then
+        echo "Timed out waiting for Elasticsearch." >&2
+        exit 1
+      fi
+      sleep 5
+    done
+
+    echo "Applying ILM policy k8s-logs-policy..."
+    curl_es -X PUT "${ES_URL}/_ilm/policy/k8s-logs-policy" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "policy": {
+          "phases": {
+            "hot": {
+              "min_age": "0ms",
+              "actions": {
+                "rollover": {
+                  "max_primary_shard_size": "1gb",
+                  "max_age": "1d"
+                }
+              }
+            },
+            "delete": {
+              "min_age": "7d",
+              "actions": {
+                "delete": {}
+              }
+            }
+          }
+        }
+      }'
+
+    echo "Applying index template k8s-logs-template (replicas=${REPLICAS})..."
+    curl_es -X PUT "${ES_URL}/_index_template/k8s-logs-template" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"index_patterns\": [\"logstash-*\"],
+        \"priority\": 200,
+        \"template\": {
+          \"settings\": {
+            \"number_of_shards\": 1,
+            \"number_of_replicas\": ${REPLICAS},
+            \"index.lifecycle.name\": \"k8s-logs-policy\"
+          },
+          \"mappings\": {
+            \"properties\": {
+              \"@timestamp\": { \"type\": \"date\" },
+              \"stream\": { \"type\": \"keyword\" }
+            }
+          }
+        }
+      }"
+
+    if [ -n "${ELASTIC_PASSWORD:-}" ] && [ -n "${KIBANA_PASSWORD:-}" ]; then
+      echo "Configuring kibana_system password..."
+      curl_es -X POST "${ES_URL}/_security/user/kibana_system/_password" \
+        -H "Content-Type: application/json" \
+        -d "{\"password\":\"${KIBANA_PASSWORD}\"}"
+    fi
+
+    if [ -n "${ELASTIC_PASSWORD:-}" ] && [ -n "${FLUENTBIT_PASSWORD:-}" ]; then
+      echo "Configuring least-privilege fluentbit_writer role and user..."
+      curl_es -X PUT "${ES_URL}/_security/role/fluentbit_writer" \
+        -H "Content-Type: application/json" \
+        -d '{
+          "cluster": ["monitor", "manage_index_templates"],
+          "indices": [
+            {
+              "names": ["logstash-*"],
+              "privileges": ["create_index", "create", "write", "index"]
+            }
+          ]
+        }'
+      curl_es -X POST "${ES_URL}/_security/user/fluentbit_writer" \
+        -H "Content-Type: application/json" \
+        -d "{\"password\":\"${FLUENTBIT_PASSWORD}\",\"roles\":[\"fluentbit_writer\"]}"
+    fi
+
+    echo "ILM and security setup completed."
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: elasticsearch-ilm-setup
+  namespace: logging
+  labels:
+    app: elasticsearch-ilm
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: elasticsearch-ilm
+    spec:
+      serviceAccountName: elasticsearch-ilm
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ilm-setup
+          image: curlimages/curl:8.10.1
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/setup-ilm.sh"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: INDEX_REPLICAS
+              value: "0"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: elasticsearch-ilm-scripts
+            defaultMode: 0555
